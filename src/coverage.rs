@@ -220,12 +220,18 @@ fn number(v: &Value, lang: Lang) -> Option<f64> {
     if v.as_object()?.len() != 1 {
         return None;
     }
-    // The Python recorder preserves the type of an integral float with this
-    // marker. An identically shaped object in a JS recording is ordinary data.
-    if lang == Lang::Python
-        && let Some(text) = v["$float"].as_str()
-    {
-        return text.parse::<f64>().ok().filter(|n| n.is_finite());
+    // The Python recorder preserves the type of an integral float or an
+    // out-of-range integer with these markers. An identically shaped object in
+    // a JS recording is ordinary data.
+    if lang == Lang::Python {
+        if let Some(text) = v["$float"].as_str() {
+            return text.parse::<f64>().ok().filter(|n| n.is_finite());
+        }
+        if let Some(text) = v["$int"].as_str() {
+            let n = text.parse::<i128>().ok()?;
+            let f = n as f64;
+            return (n != i128::MAX && f.is_finite() && f as i128 == n).then_some(f);
+        }
     }
     match v["$num"].as_str()? {
         "-0" => Some(-0.0),

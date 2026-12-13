@@ -455,3 +455,42 @@ fn interprets_integral_float_markers_only_in_python_recordings() {
         (1, 2, 2)
     );
 }
+
+#[test]
+fn decodes_the_python_integer_marker_in_interval_stats() {
+    let rows = [json!({
+        "fn": "score",
+        "args": [{"$int": "18014398509481984"}],
+        "ok": {"$int": "18014398509481984"}
+    })];
+    let mut m = manifest();
+    let js = report(&m, &rows, &["score:0:0:36028797018963968"]);
+    assert_eq!(js.functions[0].intervals[0].non_numeric, 1);
+    m.language = Lang::Python;
+    let py = report(&m, &rows, &["score:0:0:36028797018963968"]);
+    let r = &py.functions[0].intervals[0];
+    assert_eq!(
+        (r.non_numeric, r.interior, r.finite_returns_inside),
+        (0, 1, 1)
+    );
+    assert!(!has(&py, "no_interior"));
+}
+
+#[test]
+fn keeps_a_malformed_integer_marker_nonnumeric() {
+    let rows = [
+        json!({"fn": "score", "args": [{"$int": "123abc"}], "ok": 0}),
+        json!({"fn": "score", "args": [{"$int": 5}], "ok": 0}),
+    ];
+    let mut m = manifest();
+    m.language = Lang::Python;
+    let py = report(&m, &rows, &["score:0:0:10"]);
+    assert_eq!(py.functions[0].intervals[0].non_numeric, 2);
+
+    let extra = [
+        json!({"fn": "score", "args": [{"$int": "1e6"}], "ok": 0}),
+        json!({"fn": "score", "args": [{"$int": "9007199254740993"}], "ok": 0}),
+    ];
+    let py_extra = report(&m, &extra, &["score:0:0:18014398509481984"]);
+    assert_eq!(py_extra.functions[0].intervals[0].non_numeric, 2);
+}
